@@ -612,6 +612,86 @@ fn sample_point_in_nodes() {
 }
 
 #[test]
+fn sample_point_takes_first_of_equally_near_nodes() {
+  // A strip of squares in reverse order, each meeting the next at an edge.
+  let vertices = (0..=10)
+    .flat_map(|x| [0.0, 1.0].map(|y| Vec3::new(x as f32, y, 0.0)))
+    .collect();
+  let polygons = (0..10usize)
+    .rev()
+    .map(|x| vec![x * 2, x * 2 + 2, x * 2 + 3, x * 2 + 1])
+    .collect::<Vec<_>>();
+  let mesh = NavigationMesh::<XYZ> {
+    vertices,
+    polygon_type_indices: vec![0; polygons.len()],
+    polygons,
+    height_mesh: None,
+  }
+  .validate()
+  .expect("Mesh is valid.");
+
+  let distance = CorePointSampleDistance {
+    horizontal_distance: 2.5,
+    distance_above: 0.5,
+    distance_below: 0.5,
+    vertical_preference_ratio: 1.0,
+  };
+  for x in 1..10 {
+    let point = Vec3::new(x as f32, 0.5, 0.25);
+    assert_eq!(
+      mesh.sample_point(point, &distance),
+      Some((Vec3::new(x as f32, 0.5, 0.0), 9 - x)),
+    );
+  }
+}
+
+#[test]
+fn sample_point_skips_height_polygons_without_vertices() {
+  let mesh = NavigationMesh::<XYZ> {
+    vertices: (0..3)
+      .flat_map(|x| [0.0, 1.0].map(|y| Vec3::new(x as f32, y, 0.0)))
+      .collect(),
+    polygons: vec![vec![0, 2, 3, 1], vec![2, 4, 5, 3]],
+    polygon_type_indices: vec![0, 0],
+    height_mesh: Some(HeightNavigationMesh {
+      polygons: vec![
+        HeightPolygon {
+          base_vertex_index: 0,
+          vertex_count: 0,
+          base_triangle_index: 0,
+          triangle_count: 0,
+        },
+        HeightPolygon {
+          base_vertex_index: 0,
+          vertex_count: 3,
+          base_triangle_index: 0,
+          triangle_count: 1,
+        },
+      ],
+      vertices: vec![
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(2.0, 0.0, 0.0),
+        Vec3::new(2.0, 1.0, 0.0),
+      ],
+      triangles: vec![[0, 1, 2]],
+    }),
+  }
+  .validate()
+  .expect("Mesh is valid.");
+
+  let distance = CorePointSampleDistance {
+    horizontal_distance: 0.1,
+    distance_above: 0.5,
+    distance_below: 0.5,
+    vertical_preference_ratio: 1.0,
+  };
+  let on_second = Vec3::new(1.75, 0.25, 0.0);
+  assert_eq!(mesh.sample_point(on_second, &distance), Some((on_second, 1)));
+  let on_first = Vec3::new(0.5, 0.5, 0.0);
+  assert_eq!(mesh.sample_point(on_first, &distance), None);
+}
+
+#[test]
 fn sample_point_near_node() {
   let mesh = NavigationMesh::<XYZ> {
     vertices: vec![

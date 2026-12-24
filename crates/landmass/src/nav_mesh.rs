@@ -396,8 +396,20 @@ impl<CS: CoordinateSystem> NavigationMesh<CS> {
       }
     }
 
+    // A height polygon without vertices leaves its polygon without bounds, and
+    // no point can be sampled on it.
+    let mut polygon_bounds = polygons
+      .iter()
+      .enumerate()
+      .filter(|(_, polygon)| !polygon.bounds.is_empty())
+      .map(|(index, polygon)| (polygon.bounds, Some(index)))
+      .collect::<Vec<_>>();
+    let polygon_bbh = (!polygon_bounds.is_empty())
+      .then(|| BoundingBoxHierarchy::new(&mut polygon_bounds));
+
     Ok(ValidNavigationMesh {
       mesh_bounds,
+      polygon_bbh,
       polygons,
       vertices,
       boundary_edges,
@@ -484,6 +496,9 @@ pub struct ValidNavigationMesh<CS: CoordinateSystem> {
   /// The bounds of the mesh data itself. This is a tight bounding box around
   /// the vertices of the navigation mesh.
   pub(crate) mesh_bounds: BoundingBox,
+  /// The bounds of each polygon, for finding the polygons near a point.
+  /// Polygons with empty bounds are left out. [`None`] if none remain.
+  pub(crate) polygon_bbh: Option<BoundingBoxHierarchy<usize>>,
   /// The vertices that make up the polygons.
   pub(crate) vertices: Vec<Vec3>,
   /// The polygons of the mesh.
@@ -525,6 +540,7 @@ impl<CS: CoordinateSystem> Clone for ValidNavigationMesh<CS> {
   fn clone(&self) -> Self {
     Self {
       mesh_bounds: self.mesh_bounds,
+      polygon_bbh: self.polygon_bbh.clone(),
       vertices: self.vertices.clone(),
       polygons: self.polygons.clone(),
       boundary_edges: self.boundary_edges.clone(),
@@ -664,12 +680,15 @@ impl<CS: CoordinateSystem> ValidNavigationMesh<CS> {
       Vec3::new(point.x, point.y, point.z - height)
     }
 
+    let mut candidates = self.polygon_bbh.as_ref()?.query_box(sample_box);
+    // The first of several equally near polygons is the one sampled, so visit
+    // them in the order of the mesh rather than of the hierarchy.
+    candidates.sort_unstable();
+
     let mut best_node = None;
 
-    for (polygon_index, polygon) in self.polygons.iter().enumerate() {
-      if !sample_box.intersects_bounds(&polygon.bounds) {
-        continue;
-      }
+    for &polygon_index in candidates {
+      let polygon = &self.polygons[polygon_index];
 
       // Whether we are using the normal mesh or the height mesh, we want the
       // triangles to be handled the same. So factor out the test and turn it

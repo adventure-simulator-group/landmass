@@ -86,6 +86,16 @@ pub(crate) fn apply_avoidance_to_agents<CS: CoordinateSystem>(
       None => continue,
       Some(agent_node) => agent_node,
     };
+    if agent.max_speed == 0.0 {
+      // No velocity but zero is allowed, so there is nothing to choose. Other
+      // agents still avoid this one.
+      agent.current_desired_move = CS::from_landmass(&Vec3::ZERO);
+      #[cfg(feature = "debug-avoidance")]
+      {
+        agent.avoidance_data = None;
+      }
+      continue;
+    }
     let agent_point = agent_node.0;
     let nearby_agents = agent_kdtree
       .within(
