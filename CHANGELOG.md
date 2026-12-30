@@ -4,6 +4,10 @@
 
 ### Features
 
+### Fixes
+
+- Fixed `find_path` never returning when rounding puts the end point on the wrong side of a polygon edge.
+
 ### Migration Guide
 
 ## `landmass` 0.9.3 - 2026-10-11

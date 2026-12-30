@@ -227,12 +227,23 @@ impl Path {
   pub(crate) fn find_next_point_in_straight_path<CS: CoordinateSystem>(
     &self,
     nav_data: &NavigationData<CS>,
-    start_index: PathIndex,
+    mut start_index: PathIndex,
     start_point: Vec3,
     mut end_index: PathIndex,
     end_point: Vec3,
   ) -> (PathIndex, StraightPathStep) {
     let apex = start_point;
+    // A path at a corner of a portal has already reached that portal. Skipping it
+    // makes the returned index increase with every corner. Otherwise, if rounding
+    // puts the end point on the wrong side of the portal, repeated calls return
+    // its two corners in turn forever.
+    while start_index < end_index
+      && let Portal::Walkable(left, right) =
+        self.get_portal_endpoints(start_index, nav_data)
+      && (left == apex || right == apex)
+    {
+      start_index = start_index.next(self);
+    }
     let (mut left_index, mut right_index) = (start_index, start_index);
 
     enum EndOfPath {

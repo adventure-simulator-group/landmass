@@ -328,6 +328,68 @@ fn finds_path() {
 }
 
 #[test]
+fn path_to_the_edge_of_a_thin_polygon_ends() {
+  let mut archipelago =
+    Archipelago::<XY>::new(ArchipelagoOptions::from_agent_radius(0.5));
+
+  let [edge_start, edge_end] =
+    [Vec2::new(89.45001, -110.375), Vec2::new(86.0, -110.82501)];
+  let nav_mesh = Arc::new(
+    NavigationMesh {
+      vertices: vec![
+        Vec2::new(97.17499, -110.149994),
+        Vec2::new(93.875, -109.774994),
+        edge_start,
+        Vec2::new(83.900024, -111.125),
+        edge_end,
+        Vec2::new(88.17499, -110.524994),
+        Vec2::new(89.0, -100.0),
+      ],
+      polygons: vec![
+        vec![2, 5, 4],
+        vec![1, 6, 2],
+        vec![0, 1, 2],
+        vec![0, 2, 3],
+        vec![2, 4, 3],
+      ],
+      polygon_type_indices: vec![0; 5],
+      height_mesh: None,
+    }
+    .validate()
+    .expect("nav mesh is valid"),
+  );
+
+  archipelago.add_island(Island::new(Transform::default(), nav_mesh));
+  archipelago.update(1.0);
+
+  let start_point = archipelago
+    .sample_point(Vec2::new(89.6, -105.0), &1e-5)
+    .expect("point is on nav mesh.");
+  // Rounding decides on which side of the edge each end point is.
+  for step in 1..100 {
+    let end_point = archipelago
+      .sample_point(edge_start.lerp(edge_end, step as f32 / 100.0), &1e-3)
+      .expect("point is on nav mesh.");
+    let path = find_path(
+      &archipelago,
+      &start_point,
+      &end_point,
+      &HashMap::new(),
+      PermittedAnimationLinks::All,
+    )
+    .expect("the polygons are connected");
+    assert_eq!(
+      path,
+      [
+        PathStep::Waypoint(start_point.point()),
+        PathStep::Waypoint(edge_start),
+        PathStep::Waypoint(end_point.point()),
+      ]
+    );
+  }
+}
+
+#[test]
 fn finds_path_with_override_type_index_costs() {
   let mut archipelago =
     Archipelago::<XY>::new(ArchipelagoOptions::from_agent_radius(0.5));
